@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Calendario de adviento</title>
+<style>
+:root{--bg1:#0d1b3a;--bg2:#2a0f3d;--card:#ffffff14;--gold:#ffd27a;--red:#e8505b;--txt:#fff6ec;--pad:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0}
+body{min-height:100vh;background:linear-gradient(160deg,var(--bg1),var(--bg2));color:var(--txt);font-family:Georgia,"Times New Roman",serif;padding:calc(20px + var(--pad)) 16px 40px}
+#snow{position:fixed;inset:0;pointer-events:none;z-index:0}
+main{position:relative;z-index:1;max-width:760px;margin:0 auto}
+h1{font-size:clamp(1.7rem,6vw,2.6rem);text-align:center;margin:8px 0 4px;color:var(--gold);font-weight:normal}
+.sub{text-align:center;opacity:.85;margin:0 0 6px;font-style:italic}
+.hoy{text-align:center;font:.9rem system-ui,sans-serif;opacity:.7;margin:0 0 20px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:12px}
+.d{aspect-ratio:1;border-radius:16px;border:1px solid #ffffff2a;background:var(--card);color:var(--txt);font:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;position:relative;transition:transform .2s}
+.d b{font-size:1.9rem;font-weight:normal}
+.d small{font:.7rem system-ui,sans-serif;opacity:.7}
+.d.open{background:linear-gradient(145deg,#b3323d,#7b1e2e);border-color:var(--gold)}
+.d.open:active{transform:scale(.95)}
+.d.hoy-c{box-shadow:0 0 0 2px var(--gold),0 0 22px #ffd27a88;animation:pulse 2s infinite}
+.d.lock{opacity:.45}
+.d.shake{animation:sh .45s}
+.d.done small::after{content:" ✓"}
+@keyframes pulse{50%{box-shadow:0 0 0 2px var(--gold),0 0 34px #ffd27acc}}
+@keyframes sh{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
+#toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translate(-50%,40px);background:#000c;padding:12px 18px;border-radius:30px;font:.95rem system-ui,sans-serif;opacity:0;transition:.3s;z-index:20;max-width:90%;text-align:center}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+#modal{position:fixed;inset:0;background:#000b;display:none;align-items:center;justify-content:center;padding:16px;z-index:10}
+#modal.on{display:flex}
+.box{background:linear-gradient(160deg,#1c2a55,#3a1650);border:1px solid var(--gold);border-radius:22px;max-width:480px;width:100%;max-height:90vh;overflow:auto;padding:24px;text-align:center;animation:pop .35s}
+@keyframes pop{from{transform:scale(.8);opacity:0}}
+.box h2{color:var(--gold);font-weight:normal;margin:0 0 4px}
+.tag{font:.75rem system-ui,sans-serif;letter-spacing:.15em;text-transform:uppercase;opacity:.7}
+.box p{line-height:1.55;font-size:1.05rem}
+.box img{width:100%;border-radius:14px;margin:10px 0}
+.ticket{border:2px dashed var(--gold);border-radius:14px;padding:16px;margin:12px 0;background:#ffd27a14}
+.btn{display:inline-block;background:var(--gold);color:#3a1650;border:0;border-radius:30px;padding:12px 22px;font:600 1rem system-ui,sans-serif;text-decoration:none;cursor:pointer;margin:6px 4px 0}
+.btn.s{background:transparent;color:var(--txt);border:1px solid #fff6}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<canvas id="snow"></canvas>
+<main>
+  <h1 id="tit"></h1>
+  <p class="sub" id="sub"></p>
+  <p class="hoy" id="hoy">Consultando la hora de Lima…</p>
+  <div class="grid" id="grid"></div>
+</main>
+<div id="toast"></div>
+<div id="modal"><div class="box" id="box"></div></div>
+
+<script>
+/* ============ 1) PERSONALIZA AQUÍ ============ */
+const CFG = {
+  para: "Cami",
+  de: "Gus",            // tu nombre
+  whatsapp: "51980047624",    // tu número con código de país, sin + ni espacios ("" para ocultar el botón)
+  year: 2026,
+  intro: "25 días, 25 cosas random. Una por día, no se vale adelantarse."
+};
+
+/* Tipos: foto | cupon | abierto | msg
+   FOTOS: en los días tipo "foto" cambia PEGA_ID_FOTO_X por el ID de tu foto en Drive.
+   El ID es lo que está entre /d/ y /view en el enlace de Drive:
+   https://drive.google.com/file/d/ESTE_ES_EL_ID/view
+   Y la foto debe estar compartida como “Cualquier persona con el enlace”. */
+const DIAS = [
+ {t:"msg",   h:"Se abre el calendario", x:"Camila, estos 25 días van a venir con fotos, cupones y cosas random. Una sola regla: un día a la vez."},
+ {t:"cupon", h:"Comida en Piura", x:"Cuando yo caiga a Piura, la comida va por mi cuenta. Tú escoges el lugar y yo no pongo peros."},
+ {t:"foto",  h:"Nuestro concierto", id:"18hLRMWe6-09T0rEjEpnrmHq1WXpDDOib", x:"Nuestro único concierto juntos, y qué concierto. Ya toca repetir."},
+ {t:"cupon", h:"Pase de boberías", x:"Vale por un momento para ser tú misma sin filtro y sin prejuicios: hacer bobadas, cantar horrible, ponerte intensa con un tema random. Se canjea cuando quieras, y yo me sumo."},
+ {t:"msg",   h:"Tu año", x:"Este año te tocaron muchos cambios y aun así sigues de pie, avanzando a tu ritmo. Estoy orgulloso de ti, de lo que has pasado y de cómo lo has llevado. Quiero que sepas que cuentas conmigo y que te quiero dms."},
+ {t:"cupon", h:"Cine, sí o sí", x:"Cuando nos veamos, tú eliges la peli y yo pago las entradas. Si es de Marvel, no me quejo, jaja."},
+ {t:"msg", h:"Cómplices oficiales", x:"Creo que si algo nos caracteriza es que podemos pasar de una conversación seria a decir la mayor estupidez en cuestión de segundos. Y de alguna manera siempre terminamos encontrando algo de qué reírnos.<br><br>🤝 <strong>Acuerdo entre cómplices:</strong><br>Seguir acumulando anécdotas, bromas internas y momentos que probablemente nadie más entendería.<br><br>PD: No pienso hacerme responsable de las futuras ideas cuestionables que se nos ocurran. 😂"}, {t:"cupon", h:"Pijamada oficial", x:"Snacks, pelis, anime y cero planes serios, ya sea en Piura o si te das una vuelta por Lima. Apostamos a que nos gana el sueño antes del segundo capítulo."},
+ {t:"abierto",h:"Maratón a distancia", x:"Elige un anime o una serie y la vemos al mismo tiempo en llamada, un capítulo por noche. Tú pones el título."},
+ {t:"msg", h:"Multiverso de Camila", x:"Me pregunto cuántas versiones de ti existirán en universos paralelos. En uno seguro eres una hechicera leyendo el tarot, en otro una artista reconocida y en otro probablemente sigues diciendo que vas a hacer algo y lo terminas dejando para después. 😂<br><br>✨ <strong>Variantes desbloqueadas:</strong><br>Camila mística 🔮<br>Camila artista 🎨<br>Camila protagonista ⭐<br>Camila caótica 💀<br><br>Personalmente, me quedo con todas. ¡Ninguna versión es aburrida!"},
+ {t:"foto",  h:"Otro recuerdo", id:"1cOOAaJFJe40suHyHVtIcWV6s2LWInCGp", x:"Para que no digas que no tengo buenas fotos tuyas."},
+ {t:"cupon", h:"Tú mandas", x:"Un día donde tú decides todo el plan, sin quejas. Sí, aunque sea ver tu serie favorita otra vez."},
+ {t:"abierto",h:"Pide lo que quieras", x:"Un audio, un dibujo, un sticker hecho a tu medida, un meme personalizado… dime qué quieres y lo hago."},
+ {t:"cupon", h:"Noche de Ramens", x:"Cuando nos veamos, te invito un ramen. Tú escoges dónde."},
+ {t:"cupon", h:"Noche de tarot", x:"Una noche de lecturas: compro las velas y algo para picar, tú pones las cartas y me lees el futuro. Si estamos lejos, lo hacemos por videollamada, cada uno con su velita."},
+ {t:"cupon", h:"Noche de juegos", x:"Juegos de mesa o juegos online para dos, lo que sea divertido. El que pierda invita el helado, y ya sé quién cree que va a ganar."},
+ {t:"abierto",h:"Misión especial", x:"Pídeme una misión: algo que quieras que haga, investigue, pruebe o consiga por ti. Si se puede, lo logro."},
+ {t:"foto",  h:"Calidad de archivo", id:"1RNofBQUirU9Drjz0OLWsHamPjEsRexoH", x:"Esta foto me recuerda que debemos tener más momentos de pintura juntos. Tenemos un talento natural para el arte."},
+ {t:"cupon", h:"Ruta de postres", x:"Cuando nos veamos, nos vamos a probar varios postres, helados o cafés, y armamos un ranking de los mejores. Yo invito."},
+ {t:"cupon", h:"Regalo físico", x:"Vale por un peluche que tú elijas. Si nos vemos, vamos juntos a escogerlo. Si no, me dices cuál y te lo mando."},
+ {t:"cupon", h:"Un mazo de tarot", x:"Te regalo un mazo de tarot. Tú escoges el que más te guste y lo estrenamos en nuestra noche de lecturas."},
+ {t:"cupon", h:"Llamada sin hora de fin", x:"Una noche para ponernos al día de todo, chismes incluidos. Avísame cuándo y me desocupo."},
+ {t:"msg", h:"Próximas aventuras", x:"Si algo me gustaría que nos deje este año es una buena lista de cosas pendientes para el siguiente. Más viajes, más fotos, más conciertos, más conversaciones eternas y, sobre todo, más momentos juntos. Que los kilómetros no nos quiten las ganas de seguir inventándonos planes.<br><br>🎯 <strong>Objetivos para el próximo año:</strong><br>☑ Repetir algún concierto.<br>☑ Crear nuevos recuerdos.<br>☑ Hacer realidad varios cupones de este calendario.<br>☑ Seguir acumulando anécdotas cuestionables.<br><br>PD: La lista de cupones no es decorativa, así que espero que empieces a cobrarla. 😂"},
+ {t:"msg", h:"Nochebuena 🎄", x:"Ya llegó Nochebuena. Aunque esta vez nos toque celebrarla en casas distintas, no quería dejar pasar el día sin saludarte. Ojalá tengas una noche bonita, rodeada de las personas que quieres, con buena comida y algún momento de esos que vale la pena recordar.<br><br>📞 <strong>Propuesta navideña:</strong><br>Hagamos una llamada para saludarnos, contarnos cómo va la noche y brindar aunque sea a través de una pantalla.<br><br>Porque estar lejos no significa tener que perdernos todos los momentos. ❤️"},
+ {t:"msg", h:"¡Feliz Navidad, Cami! 🎄", x:"Y llegamos al último día de este pequeño calendario. Quería terminarlo dándote las gracias por formar parte de mi vida, por las conversaciones, las risas, las ocurrencias y por todos esos momentos que, aunque parezcan pequeños, terminan siendo importantes.<br><br>Me alegra tenerte como prima y como amiga. Espero que el próximo año nos regale nuevas historias, más momentos juntos y muchas razones para seguir riéndonos de cualquier tontería.<br><br>🎁 <strong>Último regalo del calendario:</strong><br>25 días de sorpresas, pero una amistad que no necesita fecha de vencimiento. Los próximos recuerdos todavía están pendientes de crear.<br><br>Te quiero mucho, Cami. ¡Feliz Navidad! ❤️"},
+];
+
+/* ============ 2) LÓGICA (no hace falta tocar) ============ */
+const TZ="America/Lima", $=s=>document.querySelector(s);
+const params=new URLSearchParams(location.search);
+let hoy=0;
+
+function fechaLima(d){return new Intl.DateTimeFormat("en-CA",{timeZone:TZ,year:"numeric",month:"2-digit",day:"2-digit"}).format(d).split("-").map(Number)}
+function diaDesde(y,m,d){ if(y<CFG.year||(y===CFG.year&&m<12))return 0; if(y>CFG.year||m!==12)return 99; return d }
+
+async function obtenerHoy(){
+  // Prueba del creador: añade ?dia=10 a la URL para simular
+  if(params.get("dia"))return Number(params.get("dia"));
+  let ymd;
+  try{ // hora real de Lima por internet (evita trampas cambiando el reloj del celular)
+    const c=new AbortController(); setTimeout(()=>c.abort(),3500);
+    const r=await fetch("https://worldtimeapi.org/api/timezone/"+TZ,{signal:c.signal});
+    const j=await r.json(); ymd=j.datetime.slice(0,10).split("-").map(Number);
+  }catch(e){ ymd=fechaLima(new Date()); } // respaldo: reloj del dispositivo convertido a Lima
+  return diaDesde(...ymd);
+}
+
+const visto=()=>{try{return JSON.parse(localStorage.getItem("adv")||"[]")}catch(e){return[]}};
+const marcar=n=>{try{const v=visto();if(!v.includes(n)){v.push(n);localStorage.setItem("adv",JSON.stringify(v))}}catch(e){}};
+
+function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("on");clearTimeout(toast.k);toast.k=setTimeout(()=>t.classList.remove("on"),2600)}
+
+function pintar(){
+  const g=$("#grid"),v=visto();g.innerHTML="";
+  DIAS.forEach((_,i)=>{
+    const n=i+1,b=document.createElement("button");
+    const ab=n<=hoy;
+    b.className="d "+(ab?"open":"lock")+(n===hoy?" hoy-c":"")+(v.includes(n)?" done":"");
+    b.innerHTML=`<b>${n}</b><small>${ab?(n===hoy?"¡HOY!":"abrir"):"🔒"}</small>`;
+    b.onclick=()=>{
+      if(n>hoy){b.classList.remove("shake");void b.offsetWidth;b.classList.add("shake");
+        const f=n-hoy;toast(hoy===0?"Aún no empieza diciembre 🎄":`Paciencia… faltan ${f} día${f>1?"s":""} para el ${n} 🎁`);return}
+      abrir(n);
+    };
+    g.appendChild(b);
+  });
+}
+
+function wa(txt){return CFG.whatsapp?`<a class="btn" target="_blank" rel="noopener" href="https://wa.me/${CFG.whatsapp}?text=${encodeURIComponent(txt)}">`:null}
+
+function abrir(n){
+  const d=DIAS[n-1],box=$("#box");
+  const tipo={foto:"Un recuerdo",cupon:"Cupón",abierto:"Pídeme lo que quieras",msg:"Mensaje"}[d.t];
+  let h=`<div class="tag">Día ${n} · ${tipo}</div><h2>${d.h}</h2>`;
+  if(d.t==="foto"){
+    h+=`<img alt="${d.h}" src="https://drive.google.com/thumbnail?id=${d.id}&sz=w1200" onerror="this.outerHTML='<p>⚠️ La foto no cargó. Revisa el ID y que esté compartida como “Cualquier persona con el enlace”.</p>'"><p>${d.x}</p>`;
+  }else if(d.t==="cupon"){
+    h+=`<div class="ticket"><p>🎟️ ${d.x}</p></div>`;
+    const a=wa(`¡Quiero canjear mi cupón del día ${n}: ${d.h}! 💌`);
+    if(a)h+=a+`Canjear cupón</a>`;
+  }else if(d.t==="abierto"){
+    h+=`<div class="ticket"><p>✨ ${d.x}</p></div>`;
+    const a=wa(`Mi pedido del día ${n} (${d.h}): `);
+    if(a)h+=a+`Hacer mi pedido</a>`;
+  }else h+=`<p>${d.x}</p>`;
+  h+=`<br><button class="btn s" id="cerrar">Cerrar</button>`;
+  box.innerHTML=h;$("#modal").classList.add("on");
+  $("#cerrar").onclick=cerrar;marcar(n);pintar();
+}
+function cerrar(){$("#modal").classList.remove("on")}
+$("#modal").onclick=e=>{if(e.target.id==="modal")cerrar()};
+document.addEventListener("keydown",e=>{if(e.key==="Escape")cerrar()});
+
+/* Nieve ligera */
+(function(){
+  if(matchMedia("(prefers-reduced-motion:reduce)").matches)return;
+  const c=$("#snow"),x=c.getContext("2d");let w,h,p=[];
+  function ajustar(){w=c.width=innerWidth;h=c.height=innerHeight}
+  ajustar();addEventListener("resize",ajustar);
+  for(let i=0;i<60;i++)p.push({x:Math.random()*innerWidth,y:Math.random()*innerHeight,r:Math.random()*2.5+.8,v:Math.random()*.8+.3});
+  (function f(){x.clearRect(0,0,w,h);x.fillStyle="#ffffffaa";
+    p.forEach(s=>{s.y+=s.v;s.x+=Math.sin(s.y/40)*.4;if(s.y>h){s.y=-5;s.x=Math.random()*w}
+      x.beginPath();x.arc(s.x,s.y,s.r,0,7);x.fill()});requestAnimationFrame(f)})();
+})();
+
+/* Inicio */
+document.title=`Calendario de adviento de ${CFG.para}`;
+$("#tit").textContent=`🎄 ${CFG.para}, tu calendario de adviento`;
+$("#sub").textContent=CFG.intro;
+pintar();
+obtenerHoy().then(n=>{
+  hoy=n;
+  $("#hoy").textContent=hoy===0?"Todavía no es diciembre. ¡Ya falta poco!":hoy>=99?"¡Todos los días están abiertos!":`Hoy es ${hoy} de diciembre en Lima`;
+  pintar();
+});
+</script>
+</body>
+</html>
